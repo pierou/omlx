@@ -77,6 +77,18 @@ def is_dflash_compatible(model_path: str | Path) -> tuple[bool, str]:
     on ``config_model_type == "muse_glimmer_assistant"``, not on oMLX's
     historical "-assistant means MTP" name convention.
 
+    Two capability rules run before the family allow-list, because a
+    supported family name does not imply the checkpoint can load:
+
+    * any checkpoint declaring ``model_file`` is rejected — DFlash drives
+      mlx-lm with ``trust_remote_code=False``, so a custom-module
+      checkpoint raises in ``mlx_lm.utils.load_model`` every time;
+    * ``qwen4_exp`` is rejected explicitly — mlx-lm ships no such
+      architecture (only mlx-vlm does) and its PLE SSD offload lives on
+      oMLX's VLM engine, so the ``"qwen"`` substring below would promise
+      an engine that cannot start (#3748). Covers the whole
+      ``qwen4_exp*`` family including ``qwen4_exp_mtp``.
+
     Returns:
         (is_compatible, reason). ``reason`` is empty when compatible.
     """
@@ -90,6 +102,27 @@ def is_dflash_compatible(model_path: str | Path) -> tuple[bool, str]:
         return False, f"failed to read config.json: {e}"
 
     model_type = str(cfg.get("model_type") or "").lower()
+
+    # Capability gates, name-independent: DFlash loads the target through
+    # mlx-lm with trust_remote_code=False (dflash_mlx model_provider), and
+    # mlx_lm.utils.load_model raises ValueError on any custom-module
+    # checkpoint. Better a disabled toggle with this reason than a cached 500.
+    if model_file := cfg.get("model_file"):
+        return False, (
+            "DFlash loads the target through mlx-lm without "
+            "trust_remote_code; this checkpoint requires its custom "
+            f"module {str(model_file)!r}"
+        )
+
+    # mlx-lm has no qwen4_exp architecture (mlx-vlm does) and Qwen4-Exp's
+    # PLE SSD offload is wired only on oMLX's VLM engine, so the target
+    # cannot fit resident on the text engines DFlash falls back to.
+    if model_type.startswith("qwen4_exp"):
+        return False, (
+            "DFlash does not support qwen4_exp: mlx-lm has no such "
+            "architecture, and Qwen4-Exp's PLE SSD offload is implemented "
+            "only on the VLM engine"
+        )
 
     is_qwen = "qwen" in model_type
     is_gemma4 = model_type in ("gemma4", "gemma4_text", "gemma4_unified")

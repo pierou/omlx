@@ -816,6 +816,42 @@ class TestDFlashCompatibility:
         compatible, reason = is_dflash_compatible(tmp_path)
         assert compatible is True
 
+    def test_qwen4_exp_is_incompatible(self, tmp_path):
+        """#3748: the "qwen" substring must not admit qwen4_exp."""
+        try:
+            from omlx.engine.dflash import is_dflash_compatible
+        except ImportError:
+            pytest.skip("dflash-mlx not installed")
+        self._write_config(tmp_path, "qwen4_exp")
+        compatible, reason = is_dflash_compatible(tmp_path)
+        assert compatible is False
+        assert "qwen4_exp" in reason
+
+    def test_qwen4_exp_mtp_family_is_incompatible(self, tmp_path):
+        """The whole qwen4_exp* family is rejected, not just the base id."""
+        try:
+            from omlx.engine.dflash import is_dflash_compatible
+        except ImportError:
+            pytest.skip("dflash-mlx not installed")
+        self._write_config(tmp_path, "qwen4_exp_mtp")
+        compatible, reason = is_dflash_compatible(tmp_path)
+        assert compatible is False
+        assert "qwen4_exp" in reason
+
+    def test_custom_model_file_is_incompatible(self, tmp_path):
+        """Any checkpoint needing its own module fails under DFlash."""
+        try:
+            from omlx.engine.dflash import is_dflash_compatible
+        except ImportError:
+            pytest.skip("dflash-mlx not installed")
+        (tmp_path / "config.json").write_text(
+            json.dumps({"model_type": "qwen3", "model_file": "modeling_x.py"})
+        )
+        compatible, reason = is_dflash_compatible(tmp_path)
+        assert compatible is False
+        assert "trust_remote_code" in reason
+        assert "modeling_x.py" in reason
+
     def test_llama_is_incompatible(self, tmp_path):
         try:
             from omlx.engine.dflash import is_dflash_compatible
