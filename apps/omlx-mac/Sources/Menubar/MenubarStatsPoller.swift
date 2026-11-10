@@ -22,6 +22,16 @@ final class MenubarStatsPoller {
         var avgPrefillTps: Double?
         var avgGenerationTps: Double?
         var totalRequests: Int?
+        /// Only /api/status carries these; the pinned floating panel is the
+        /// consumer that needs them, and they arrive on a request already being
+        /// made every tick, so the panel adds no HTTP traffic.
+        var modelMemoryUsed: UInt64?
+        var modelMemoryMax: UInt64?
+        var activeRequests: Int?
+        var waitingRequests: Int?
+        var modelsLoaded: Int?
+        var uptimeSeconds: Double?
+        var version: String?
         var activeModels: ActiveModels?
 
         var liveActivity: LiveActivity? {
@@ -35,6 +45,13 @@ final class MenubarStatsPoller {
             case avgPrefillTps    = "avg_prefill_tps"
             case avgGenerationTps = "avg_generation_tps"
             case totalRequests    = "total_requests"
+            case modelMemoryUsed  = "model_memory_used"
+            case modelMemoryMax   = "model_memory_max"
+            case activeRequests   = "active_requests"
+            case waitingRequests  = "waiting_requests"
+            case modelsLoaded     = "models_loaded"
+            case uptimeSeconds    = "uptime_seconds"
+            case version
             case activeModels     = "active_models"
         }
 

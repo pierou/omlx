@@ -10,6 +10,11 @@ enum MenubarMetricPrefs {
     static let liveKey = "showLiveActivityInMenuBar"
     static let averageKey = "menubar.showAverageActivity"
     static let alltimeKey = "menubar.showAlltimeActivity"
+    /// Bool, default false. The pinned floating stats window
+    /// (Menubar/FloatingStatsPanel.swift) — a panel, not a menu bar item, but it
+    /// shares this prefs family because it shares the poller's cadence: while it
+    /// is visible the poller treats all three metrics as enabled.
+    static let floatingPanelKey = "menubar.showFloatingStatsPanel"
     /// Double seconds. Absent → 1.0; anything outside the picker set is
     /// clamped back to 1.0 so a corrupt write can't stall or spin the poller.
     static let refreshIntervalKey = "menubar.refreshInterval"
@@ -26,6 +31,18 @@ enum MenubarMetricPrefs {
 
     static var showDockIcon: Bool {
         UserDefaults.standard.bool(forKey: showDockIconKey)
+    }
+
+    static var showFloatingStatsPanel: Bool {
+        UserDefaults.standard.bool(forKey: floatingPanelKey)
+    }
+
+    /// Written by both the menu item and the Appearance row; the panel's own
+    /// close button writes false. Everything else reads and never writes, so the
+    /// key has exactly three writers and one convergence point
+    /// (MenubarController.reconcileFloatingPanel).
+    static func setShowFloatingStatsPanel(_ visible: Bool) {
+        UserDefaults.standard.set(visible, forKey: floatingPanelKey)
     }
 
     static var enabledMetrics: EnabledMetrics {

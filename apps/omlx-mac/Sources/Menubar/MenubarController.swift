@@ -88,6 +88,15 @@ final class MenubarController: NSObject {
     private var systemStatsTimerInterval: TimeInterval = 0
     private var systemStatsSubmenuOpen = false
     private var lastSystemTickAt: Date?
+    /// Last sample, kept so a stats tick can paint the floating panel's host rows
+    /// without taking a second reading (a back-to-back CPU delta would be
+    /// zero-length and useless anyway).
+    private var lastSystemSnapshot: SystemStatsSnapshot?
+    /// Pinned floating stats window. Owns no timer and fetches nothing: it renders
+    /// snapshots pushed from the two tick handlers that already exist, and only
+    /// while visible.
+    private let floatingPanel = FloatingStatsPanelController()
+    private var floatingPanelItem: NSMenuItem!
     private var cpuPanelHost: NSHostingView<AnyView>?
     private var gpuPanelHost: NSHostingView<AnyView>?
     private var memoryPanelHost: NSHostingView<AnyView>?
@@ -193,6 +202,13 @@ final class MenubarController: NSObject {
             selector: #selector(restoreIconRequested(_:)),
             name: MenubarController.restoreIconRequestNotification,
             object: nil
+        )
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(floatingPanelClosed(_:)),
+            name: FloatingStatsPanelController.didCloseNotification,
+            object: floatingPanel
         )
 
         if let server {
@@ -308,6 +324,13 @@ final class MenubarController: NSObject {
         menu.addItem(statsParentItem)
         rebuildStatsSubmenu()
         rebuildModelsSubmenu()
+
+        floatingPanelItem = item(String(localized: "menubar.item.floating_panel",
+                                        defaultValue: "Pinned Stats Panel",
+                                        comment: "Menubar item that toggles the always-on-top stats window"),
+                                 action: #selector(toggleFloatingPanel),
+                                 symbol: "pin")
+        menu.addItem(floatingPanelItem)
 
         menu.addItem(.separator())
 
@@ -560,6 +583,7 @@ final class MenubarController: NSObject {
     /// main-queue hops) never fire.
     private var needsSystemSampling: Bool {
         systemStatsSubmenuOpen || MenubarMetricPrefs.enabledSystemItems.any
+            || floatingPanel.isVisible
     }
 
     private func reconcileSystemSampling() {
@@ -596,10 +620,12 @@ final class MenubarController: NSObject {
         }
         lastSystemTickAt = Date()
         let snapshot = systemStatsSampler.sample()
+        lastSystemSnapshot = snapshot
         if systemStatsSubmenuOpen {
             updateSystemStatsPanels(with: snapshot)
         }
         systemItemsController.apply(snapshot)
+        pushFloatingPanelSnapshot()
     }
 
     private func updateSystemStatsPanels(with snapshot: SystemStatsSnapshot) {
@@ -742,7 +768,7 @@ final class MenubarController: NSObject {
             name: MenubarStatsPoller.didUpdateNotification,
             object: p
         )
-        p.setEnabledMetrics(MenubarMetricPrefs.enabledMetrics)
+        p.setEnabledMetrics(effectiveEnabledMetrics)
         p.start()
         self.statsPoller = p
         self.statsPollerBaseURL = baseURL
@@ -844,6 +870,7 @@ final class MenubarController: NSObject {
             serverRunning: serverIsRunning && tickOK
         )
         metricItemsController.sync()
+        pushFloatingPanelSnapshot()
         // Stats only need to redraw if the submenu is open or about to open;
         // menuWillOpen (NSMenuDelegate) handles the latter, so for now we
         // rebuild eagerly — the next render will pick up fresh values.
@@ -883,10 +910,101 @@ final class MenubarController: NSObject {
     /// flipped — so the chattiness of the defaults notification doesn't
     /// matter.
     private func applyMetricPreferences() {
-        statsPoller?.setEnabledMetrics(MenubarMetricPrefs.enabledMetrics)
+        statsPoller?.setEnabledMetrics(effectiveEnabledMetrics)
         metricItemsController.sync()
         systemItemsController.sync()
+        reconcileFloatingPanel()
         reconcileSystemSampling()
+    }
+
+    // MARK: - Pinned floating stats panel
+
+    /// The panel wants the same three series the LIV/AVG/ALL items read, and the
+    /// poller only fetches live activity (and fast all-time) when those metrics
+    /// are enabled — so a visible panel counts as enabled FOR THE POLLER. The
+    /// status items are still reconciled from the raw prefs, so this buys data
+    /// without scattering extra menu bar icons.
+    private var effectiveEnabledMetrics: EnabledMetrics {
+        var metrics = MenubarMetricPrefs.enabledMetrics
+        if floatingPanel.isVisible {
+            metrics.live = true
+            metrics.average = true
+            metrics.alltime = true
+        }
+        return metrics
+    }
+
+    /// The single convergence point for the toggle: the Appearance row, this
+    /// menu item and the panel's own close button all write the same key, and
+    /// every one of them lands here via applyMetricPreferences().
+    private func reconcileFloatingPanel() {
+        let wantsPanel = MenubarMetricPrefs.showFloatingStatsPanel
+        if wantsPanel, !floatingPanel.isVisible {
+            floatingPanel.show()
+        } else if !wantsPanel, floatingPanel.isVisible {
+            floatingPanel.hide()
+        }
+        floatingPanelItem?.state = floatingPanel.isVisible ? .on : .off
+    }
+
+    @objc private func toggleFloatingPanel() {
+        MenubarMetricPrefs.setShowFloatingStatsPanel(!MenubarMetricPrefs.showFloatingStatsPanel)
+        applyMetricPreferences()
+    }
+
+    /// Closing the panel with its own button IS a decision about the toggle, so
+    /// the menu item and the Appearance row have to follow it — otherwise the
+    /// switch reads ON over a panel that is gone.
+    @objc private func floatingPanelClosed(_ note: Notification) {
+        MenubarMetricPrefs.setShowFloatingStatsPanel(false)
+        applyMetricPreferences()
+    }
+
+    /// Assembles the panel's frame from the models this tick already updated.
+    /// Fetches nothing; a hidden panel never gets here.
+    private func pushFloatingPanelSnapshot() {
+        guard floatingPanel.isVisible else { return }
+
+        var rows: [FloatingMetricRow] = []
+        for kind in MenubarMetricsStore.Kind.allCases {
+            rows.append(FloatingMetricRow(
+                kind: kind,
+                rates: metricsStore.rates[kind],
+                series: metricsStore.history[kind] ?? MenubarMetricsStore.Series()
+            ))
+        }
+
+        let status = statsPoller?.sessionStats
+        let live = statsPoller?.liveStats?.liveActivity
+        var snapshot = FloatingStatsSnapshot(
+            rows: rows,
+            // Endpoint truth, not process truth. Found by running it: an app
+            // instance that did not start the server keeps `server.state` at
+            // .stopped forever while the endpoint answers every tick and the
+            // graphs fill normally, so reading only the child made a fully live
+            // panel header itself "server off". Either witness is enough — the
+            // panel describes the server, not the process that owns it.
+            serverRunning: serverIsRunning || (statsPoller?.lastTickWasSuccess ?? false),
+            liveActivityTitle: live?.menuBarTitle,
+            liveActivityDetail: live?.detail,
+            serverVersion: status?.version,
+            serverUptimeSeconds: status?.uptimeSeconds,
+            modelsLoaded: status?.modelsLoaded,
+            activeRequests: status?.activeRequests,
+            waitingRequests: status?.waitingRequests,
+            modelMemoryUsedBytes: status?.modelMemoryUsed,
+            modelMemoryCeilingBytes: status?.modelMemoryMax
+        )
+        if let system = lastSystemSnapshot {
+            snapshot.gpuUsage = system.gpuUsage
+            snapshot.gpuMemoryInUseBytes = system.gpuMemoryInUseBytes
+            snapshot.memoryTotalBytes = system.memory.totalBytes
+            snapshot.memoryUsedBytes = system.memory.usedBytes
+            snapshot.memoryWiredBytes = system.memory.wiredBytes
+            snapshot.loadAverages = system.loadAverages
+            snapshot.thermalState = system.thermalState
+        }
+        floatingPanel.apply(snapshot)
     }
 
     // MARK: - Actions

@@ -36,6 +36,7 @@
 		3BB000000000000000000012 /* MenubarMetricGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC000000000000000000012 /* MenubarMetricGlyph.swift */; };
 		3BB000000000000000000013 /* MenubarMetricItemsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC000000000000000000013 /* MenubarMetricItemsController.swift */; };
 		3BB000000000000000000014 /* MenubarMetricPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC000000000000000000014 /* MenubarMetricPopover.swift */; };
+		3BB00000000000000000001A /* FloatingStatsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC00000000000000000001A /* FloatingStatsPanel.swift */; };
 		3BB000000000000000000015 /* SystemStatsSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC000000000000000000015 /* SystemStatsSampler.swift */; };
 		3BB000000000000000000016 /* SystemStatsPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC000000000000000000016 /* SystemStatsPanels.swift */; };
 		3BB000000000000000000017 /* SystemMenubarItemsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC000000000000000000017 /* SystemMenubarItemsController.swift */; };
@@ -204,6 +205,7 @@
 		3CC000000000000000000012 /* MenubarMetricGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenubarMetricGlyph.swift; sourceTree = "<group>"; };
 		3CC000000000000000000013 /* MenubarMetricItemsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenubarMetricItemsController.swift; sourceTree = "<group>"; };
 		3CC000000000000000000014 /* MenubarMetricPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenubarMetricPopover.swift; sourceTree = "<group>"; };
+		3CC00000000000000000001A /* FloatingStatsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingStatsPanel.swift; sourceTree = "<group>"; };
 		3CC000000000000000000015 /* SystemStatsSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemStatsSampler.swift; sourceTree = "<group>"; };
 		3CC000000000000000000016 /* SystemStatsPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemStatsPanels.swift; sourceTree = "<group>"; };
 		3CC000000000000000000017 /* SystemMenubarItemsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMenubarItemsController.swift; sourceTree = "<group>"; };
@@ -441,6 +443,7 @@
 				3CC000000000000000000012 /* MenubarMetricGlyph.swift */,
 				3CC000000000000000000013 /* MenubarMetricItemsController.swift */,
 				3CC000000000000000000014 /* MenubarMetricPopover.swift */,
+				3CC00000000000000000001A /* FloatingStatsPanel.swift */,
 				3CC000000000000000000015 /* SystemStatsSampler.swift */,
 				3CC000000000000000000016 /* SystemStatsPanels.swift */,
 				3CC000000000000000000017 /* SystemMenubarItemsController.swift */,
@@ -820,6 +823,7 @@
 				3BB000000000000000000012 /* MenubarMetricGlyph.swift in Sources */,
 				3BB000000000000000000013 /* MenubarMetricItemsController.swift in Sources */,
 				3BB000000000000000000014 /* MenubarMetricPopover.swift in Sources */,
+				3BB00000000000000000001A /* FloatingStatsPanel.swift in Sources */,
 				3BB000000000000000000015 /* SystemStatsSampler.swift in Sources */,
 				3BB000000000000000000016 /* SystemStatsPanels.swift in Sources */,
 				3BB000000000000000000017 /* SystemMenubarItemsController.swift in Sources */,

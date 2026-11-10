@@ -17,6 +17,8 @@ struct AppearanceScreen: View {
     private var showAverageActivity = false
     @AppStorage(MenubarMetricPrefs.alltimeKey)
     private var showAlltimeActivity = false
+    @AppStorage(MenubarMetricPrefs.floatingPanelKey)
+    private var showFloatingStatsPanel = false
     @AppStorage(MenubarMetricPrefs.cpuItemKey)
     private var showCPUItem = false
     @AppStorage(MenubarMetricPrefs.gpuItemKey)
@@ -198,6 +200,20 @@ struct AppearanceScreen: View {
                     )
                 ) {
                     RowSwitch(isOn: $showAlltimeActivity)
+                }
+                Row(
+                    label: String(
+                        localized: "appearance.row.floating_panel",
+                        defaultValue: "Pinned Stats Panel",
+                        comment: "Appearance row label for the pinned floating stats window toggle"
+                    ),
+                    sublabel: String(
+                        localized: "appearance.row.floating_panel.sub",
+                        defaultValue: "Keeps all three readings, model memory against its ceiling, and host load in a small always-on-top window.",
+                        comment: "Appearance row sublabel for the pinned floating stats window toggle"
+                    )
+                ) {
+                    RowSwitch(isOn: $showFloatingStatsPanel)
                 }
                 Row(
                     label: String(
