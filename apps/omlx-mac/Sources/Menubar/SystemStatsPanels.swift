@@ -273,8 +273,16 @@ struct SectionRule: View {
     }
 }
 
-private struct StatsPanelHeader: View {
+/// Panel section header. Internal because the pinned floating panel
+/// (Menubar/FloatingStatsPanel.swift) uses the same one; a duplicate would just be
+/// a second definition of "what a section looks like" to keep in step.
+struct StatsPanelHeader: View {
     let title: String
+    /// Popovers centre their header; the pinned panel is a dense left-aligned
+    /// column, so it asks for leading. The default keeps every existing call
+    /// site rendering exactly as before.
+    var alignment: Alignment = .center
+
     @Environment(\.omlxTheme) private var theme
 
     var body: some View {
@@ -282,7 +290,7 @@ private struct StatsPanelHeader: View {
             .font(.omlxText(DesignTokens.FontSize.caption, weight: .bold))
             .kerning(1)
             .foregroundStyle(theme.accent)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity, alignment: alignment)
     }
 }
 
@@ -298,7 +306,9 @@ private struct StatsPanelCaption: View {
     }
 }
 
-private struct UsageBarRow: View {
+/// Label + value + usage capsule. Internal for the same reason as StatsPanelHeader
+/// — the pinned panel draws the same row for model memory, RAM and wired.
+struct UsageBarRow: View {
     let label: String
     let value: String
     let fraction: Double
@@ -333,7 +343,7 @@ private struct UsageBarRow: View {
     }
 }
 
-private struct StatsValueRow: View {
+struct StatsValueRow: View {
     let label: String
     let value: String
     @Environment(\.omlxTheme) private var theme

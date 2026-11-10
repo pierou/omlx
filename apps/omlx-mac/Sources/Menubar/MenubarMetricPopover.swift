@@ -21,12 +21,12 @@ struct MetricPopoverView: View {
         VStack(alignment: .leading, spacing: 6) {
             sectionHeader(kind.displayName)
 
-            valueRow(
+            MetricValueRow(
                 label: "PP",
                 value: Self.popoverTps(rates?.promptTps),
                 tint: theme.blueDot
             )
-            valueRow(
+            MetricValueRow(
                 label: "TG",
                 value: Self.popoverTps(rates?.generationTps),
                 tint: theme.greenDot
@@ -119,21 +119,6 @@ struct MetricPopoverView: View {
             .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    private func valueRow(label: String, value: String, tint: Color) -> some View {
-        HStack {
-            Circle()
-                .fill(tint)
-                .frame(width: 6, height: 6)
-            Text(label)
-                .font(.omlxText(DesignTokens.FontSize.callout, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-            Spacer()
-            Text(value)
-                .font(.omlxMono(DesignTokens.FontSize.callout, weight: .medium))
-                .foregroundStyle(theme.text)
-        }
-    }
-
     private func graphCaption(_ text: String) -> some View {
         Text(text)
             .font(.omlxMono(9))
@@ -175,6 +160,32 @@ extension MenubarMetricsStore.Kind {
                 defaultValue: "All Time",
                 comment: "Popover title for the all-time-average menubar item"
             )
+        }
+    }
+}
+
+/// One tinted label + tok/s reading. Pulled out of `MetricPopoverView` so the
+/// pinned floating panel (Menubar/FloatingStatsPanel.swift) and the LIV/AVG/ALL
+/// popovers cannot grow two different ideas of what a throughput row looks like.
+struct MetricValueRow: View {
+    let label: String
+    let value: String
+    let tint: Color
+
+    @Environment(\.omlxTheme) private var theme
+
+    var body: some View {
+        HStack {
+            Circle()
+                .fill(tint)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.omlxText(DesignTokens.FontSize.callout, weight: .medium))
+                .foregroundStyle(theme.textSecondary)
+            Spacer()
+            Text(value)
+                .font(.omlxMono(DesignTokens.FontSize.callout, weight: .medium))
+                .foregroundStyle(theme.text)
         }
     }
 }

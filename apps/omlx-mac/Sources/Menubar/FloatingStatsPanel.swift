@@ -226,10 +226,9 @@ struct FloatingStatsPanelView: View {
             }
             ForEach(Array(snapshot.rows.enumerated()), id: \.element.kind) { index, row in
                 if index > 0 {
-                    Rectangle()
-                        .fill(theme.rowSep)
-                        .frame(height: 1)
-                        .padding(.vertical, 2)
+                    // Their rule, minus this view's own 14 pt gutters: SectionRule pins its
+                    // double frame to whatever width it is handed.
+                    SectionRule(containerWidth: Self.panelWidth - 28)
                 }
                 metricSection(row)
             }
@@ -315,26 +314,26 @@ struct FloatingStatsPanelView: View {
 
     private func metricSection(_ row: FloatingMetricRow) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(row.kind.displayName.uppercased())
-                .font(.omlxText(DesignTokens.FontSize.caption, weight: .bold))
-                .kerning(1)
-                .foregroundStyle(theme.accent)
-            valueRow(label: "PP", value: MetricPopoverView.popoverTps(row.rates?.promptTps), tint: blue)
+            StatsPanelHeader(title: row.kind.displayName, alignment: .leading)
+            MetricValueRow(label: "PP", value: MetricPopoverView.popoverTps(row.rates?.promptTps), tint: blue)
             MetricSparkline(values: row.series.promptTps, color: blue, height: 20)
-            valueRow(label: "TG", value: MetricPopoverView.popoverTps(row.rates?.generationTps), tint: green)
+            MetricValueRow(label: "TG", value: MetricPopoverView.popoverTps(row.rates?.generationTps), tint: green)
             MetricSparkline(values: row.series.generationTps, color: green, height: 20)
         }
     }
 
     private var memorySection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            sectionTitle(String(
-                localized: "floating_panel.memory",
-                defaultValue: "Memory",
-                comment: "Floating panel section header for memory headroom"
-            ))
+            StatsPanelHeader(
+                title: String(
+                    localized: "floating_panel.memory",
+                    defaultValue: "Memory",
+                    comment: "Floating panel section header for memory headroom"
+                ),
+                alignment: .leading
+            )
             if let used = snapshot.modelMemoryUsedBytes {
-                barRow(
+                UsageBarRow(
                     label: String(
                         localized: "floating_panel.model_memory",
                         defaultValue: "Model resident",
@@ -346,13 +345,13 @@ struct FloatingStatsPanelView: View {
                 )
             }
             if snapshot.memoryTotalBytes > 0 {
-                barRow(
+                UsageBarRow(
                     label: "RAM",
                     value: "\(SystemMetricsPoller.formatBytesAsGiB(snapshot.memoryUsedBytes)) / \(StatsFormat.wholeGiB(snapshot.memoryTotalBytes)) GB",
                     fraction: Double(snapshot.memoryUsedBytes) / Double(snapshot.memoryTotalBytes),
                     color: Color(nsColor: .systemPurple)
                 )
-                barRow(
+                UsageBarRow(
                     label: String(
                         localized: "floating_panel.wired",
                         defaultValue: "Wired",
@@ -364,7 +363,7 @@ struct FloatingStatsPanelView: View {
                 )
             }
             if let gpuBytes = snapshot.gpuMemoryInUseBytes {
-                statRow(
+                StatsValueRow(
                     label: "GPU memory",
                     value: SystemStatsSampler.formatBytes(gpuBytes)
                 )
@@ -374,20 +373,23 @@ struct FloatingStatsPanelView: View {
 
     private var hostSection: some View {
         VStack(alignment: .leading, spacing: 3) {
-            sectionTitle(String(
-                localized: "floating_panel.host",
-                defaultValue: "Host",
-                comment: "Floating panel section header for host metrics"
-            ))
+            StatsPanelHeader(
+                title: String(
+                    localized: "floating_panel.host",
+                    defaultValue: "Host",
+                    comment: "Floating panel section header for host metrics"
+                ),
+                alignment: .leading
+            )
             if let gpu = snapshot.gpuUsage {
-                barRow(
+                UsageBarRow(
                     label: "GPU",
                     value: StatsFormat.percent(gpu),
                     fraction: gpu,
                     color: Color(nsColor: .systemGreen)
                 )
             }
-            statRow(
+            StatsValueRow(
                 label: String(
                     localized: "floating_panel.thermal",
                     defaultValue: "Thermal",
@@ -397,7 +399,7 @@ struct FloatingStatsPanelView: View {
                     for: SystemMetricsPoller.severity(for: snapshot.thermalState)
                 )
             )
-            statRow(
+            StatsValueRow(
                 label: String(
                     localized: "floating_panel.server_uptime",
                     defaultValue: "Server up",
@@ -406,7 +408,7 @@ struct FloatingStatsPanelView: View {
                 value: snapshot.serverUptimeSeconds.map { SystemStatsSampler.formatUptime($0) } ?? "–"
             )
             if !snapshot.loadAverages.isEmpty {
-                statRow(
+                StatsValueRow(
                     label: String(
                         localized: "floating_panel.load",
                         defaultValue: "Load",
@@ -416,65 +418,6 @@ struct FloatingStatsPanelView: View {
                 )
             }
         }
-    }
-
-    // MARK: Rows
-
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.omlxText(DesignTokens.FontSize.caption, weight: .bold))
-            .kerning(1)
-            .foregroundStyle(theme.accent)
-            .padding(.top, 2)
-    }
-
-    private func valueRow(label: String, value: String, tint: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(tint).frame(width: 6, height: 6)
-            Text(label)
-                .font(.omlxText(DesignTokens.FontSize.callout, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-            Spacer()
-            Text(value)
-                .font(.omlxMono(DesignTokens.FontSize.callout, weight: .medium))
-                .foregroundStyle(theme.text)
-        }
-    }
-
-    private func statRow(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(.omlxText(DesignTokens.FontSize.callout))
-                .foregroundStyle(theme.textSecondary)
-            Spacer()
-            Text(value)
-                .font(.omlxMono(DesignTokens.FontSize.callout))
-                .foregroundStyle(theme.text)
-        }
-    }
-
-    private func barRow(label: String, value: String, fraction: Double, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(label)
-                    .font(.omlxText(DesignTokens.FontSize.callout, weight: .medium))
-                    .foregroundStyle(theme.text)
-                Spacer()
-                Text(value)
-                    .font(.omlxMono(DesignTokens.FontSize.callout))
-                    .foregroundStyle(theme.text)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(theme.textTertiary.opacity(0.18))
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(4, geo.size.width * min(1, max(0, fraction))))
-                }
-            }
-            .frame(height: 5)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Memory math
