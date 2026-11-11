@@ -288,6 +288,80 @@ struct NavRow<Icon: View>: View {
     }
 }
 
+// MARK: - Shared trailing designs for system rows
+//
+// Lifted out of `StatusScreen`, where both were `private`, and made value-driven so the
+// Status screen and the pinned stats panel draw one fact one way. The widths are
+// parameters for exactly one reason: a floating panel is narrower than the app window.
+// Every shipped screen keeps the 140/110 defaults, so nothing rendered today moves.
+
+/// Bar plus right-aligned mono number — the Status screen's `GpuMemoryTrailing` /
+/// `SystemRamTrailing` shape, with the byte maths moved to the caller.
+struct UsageTrailing: View {
+    let progress: Double
+    let label: String
+    var barWidth: CGFloat = 140
+    var labelMinWidth: CGFloat = 110
+    var tint: Color?
+
+    @Environment(\.omlxTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressBar(progress: progress, tint: tint ?? theme.blueDot)
+                .frame(width: barWidth)
+            UsageValueText(label, minWidth: labelMinWidth)
+        }
+    }
+}
+
+/// The number half, for rows that carry a value but no bar. Same font and same right
+/// edge as `UsageTrailing`, so a card that mixes both still reads as one column.
+struct UsageValueText: View {
+    let text: String
+    var minWidth: CGFloat = 110
+
+    @Environment(\.omlxTheme) private var theme
+
+    init(_ text: String, minWidth: CGFloat = 110) {
+        self.text = text
+        self.minWidth = minWidth
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.omlxMono(DesignTokens.FontSize.subheadline))
+            .foregroundStyle(theme.textSecondary)
+            .frame(minWidth: minWidth, alignment: .trailing)
+    }
+}
+
+/// Severity dot plus word — the Status screen's thermal trailing.
+struct SeverityLabel: View {
+    let severity: ThermalSeverity
+
+    @Environment(\.omlxTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(SystemMetricsPoller.label(for: severity))
+                .font(.omlxText(DesignTokens.FontSize.callout))
+                .foregroundStyle(theme.text)
+        }
+    }
+
+    private var color: Color {
+        switch severity {
+        case .nominal:        return theme.greenDot
+        case .fair, .serious: return theme.amberDot
+        case .critical:       return theme.redDot
+        }
+    }
+}
+
 #Preview("Row in ListGroup") {
     @Previewable @State var autoStart = true
     @Previewable @State var requireKey = false

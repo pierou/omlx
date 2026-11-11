@@ -436,19 +436,11 @@ private struct AverageSpeedTilesRow: View {
 
 private struct GpuMemoryTrailing: View {
     let stats: StatsDTO?
-    @Environment(\.omlxTheme) private var theme
 
     var body: some View {
         let used = stats?.activeModels.modelMemoryUsed
         let max = stats?.activeModels.modelMemoryMax
-        HStack(spacing: 10) {
-            ProgressBar(progress: progress, tint: theme.blueDot)
-                .frame(width: 140)
-            Text(labelText(used: used, max: max))
-                .font(.omlxMono(DesignTokens.FontSize.subheadline))
-                .foregroundStyle(theme.textSecondary)
-                .frame(minWidth: 110, alignment: .trailing)
-        }
+        UsageTrailing(progress: progress, label: labelText(used: used, max: max))
     }
 
     private var progress: Double {
@@ -473,14 +465,7 @@ private struct SystemRamTrailing: View {
     @Environment(\.omlxTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 10) {
-            ProgressBar(progress: progress, tint: theme.text.opacity(0.7))
-                .frame(width: 140)
-            Text(labelText)
-                .font(.omlxMono(DesignTokens.FontSize.subheadline))
-                .foregroundStyle(theme.textSecondary)
-                .frame(minWidth: 110, alignment: .trailing)
-        }
+        UsageTrailing(progress: progress, label: labelText, tint: theme.text.opacity(0.7))
     }
 
     private var progress: Double {
@@ -503,26 +488,9 @@ private struct SystemRamTrailing: View {
 
 private struct ThermalTrailing: View {
     let state: ProcessInfo.ThermalState
-    @Environment(\.omlxTheme) private var theme
 
     var body: some View {
-        let severity = SystemMetricsPoller.severity(for: state)
-        HStack(spacing: 8) {
-            Circle()
-                .fill(color(for: severity))
-                .frame(width: 8, height: 8)
-            Text(SystemMetricsPoller.label(for: severity))
-                .font(.omlxText(DesignTokens.FontSize.callout))
-                .foregroundStyle(theme.text)
-        }
-    }
-
-    private func color(for severity: ThermalSeverity) -> Color {
-        switch severity {
-        case .nominal:               return theme.greenDot
-        case .fair, .serious:        return theme.amberDot
-        case .critical:              return theme.redDot
-        }
+        SeverityLabel(severity: SystemMetricsPoller.severity(for: state))
     }
 }
 

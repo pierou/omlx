@@ -82,7 +82,7 @@ final class FloatingStatsPanelController: NSObject, NSWindowDelegate {
     static let didCloseNotification = Notification.Name("OMLXFloatingStatsPanelDidClose")
 
     private static let autosaveName = "OMLXFloatingStatsPanel"
-    private static let panelWidth: CGFloat = 300
+    private static let panelWidth: CGFloat = 400
 
     private(set) var isVisible = false
 
@@ -214,7 +214,12 @@ struct FloatingStatsPanelView: View {
 
     @Environment(\.omlxTheme) private var theme
 
-    private static let panelWidth: CGFloat = 300
+    private static let panelWidth: CGFloat = 400
+    /// Trailing-column geometry. `StatusScreen` uses 140/110 inside a 560 pt window; these
+    /// are the same two roles scaled to this panel — which is exactly why the widths are
+    /// parameters on `UsageTrailing` instead of a second, narrower view.
+    static let barWidth: CGFloat = 90
+    static let valueWidth: CGFloat = 100
     private var blue: Color { theme.blueDot }
     private var green: Color { theme.greenDot }
 
@@ -316,9 +321,19 @@ struct FloatingStatsPanelView: View {
         VStack(alignment: .leading, spacing: 3) {
             StatsPanelHeader(title: row.kind.displayName, alignment: .leading)
             MetricValueRow(label: "PP", value: MetricPopoverView.popoverTps(row.rates?.promptTps), tint: blue)
-            MetricSparkline(values: row.series.promptTps, color: blue, height: 20)
+            if row.kind == .live {
+                MetricSparkline(values: row.series.promptTps, color: blue, height: 20)
+            }
             MetricValueRow(label: "TG", value: MetricPopoverView.popoverTps(row.rates?.generationTps), tint: green)
-            MetricSparkline(values: row.series.generationTps, color: green, height: 20)
+            // A trace only earns its height when what it plots is a time series. Live
+            // rates are. The session and all-time readings are cumulative averages: they
+            // sit dead flat until a request ends, then step, and because MetricSparkline
+            // auto-scales min…max, a 0.2 tk/s difference between two ticks fills half the
+            // graph. Measured in a live capture: 4 of the 6 traces were pure artefact of
+            // that, so the trace belongs to the live rows only.
+            if row.kind == .live {
+                MetricSparkline(values: row.series.generationTps, color: green, height: 20)
+            }
         }
     }
 
@@ -332,47 +347,74 @@ struct FloatingStatsPanelView: View {
                 ),
                 alignment: .leading
             )
-            if let used = snapshot.modelMemoryUsedBytes {
-                UsageBarRow(
-                    label: String(
+            // The Status screen's own System block, row for row: ListGroup card, Row
+            // labels, ProgressBar + trailing mono number. Not a family resemblance —
+            // the same views (UsageTrailing, extracted from GpuMemoryTrailing).
+            ListGroup {
+                if let used = snapshot.modelMemoryUsedBytes {
+                    Row(label: String(
                         localized: "floating_panel.model_memory",
                         defaultValue: "Model resident",
                         comment: "Row for the server's resident model footprint vs the guard ceiling"
-                    ),
-                    value: memoryValueText(used: used, ceiling: snapshot.modelMemoryCeilingBytes),
-                    fraction: memoryFraction(used: used, ceiling: snapshot.modelMemoryCeilingBytes),
-                    color: memoryColor(used: used, ceiling: snapshot.modelMemoryCeilingBytes)
-                )
-            }
-            if snapshot.memoryTotalBytes > 0 {
-                UsageBarRow(
-                    label: "RAM",
-                    value: "\(SystemMetricsPoller.formatBytesAsGiB(snapshot.memoryUsedBytes)) / \(StatsFormat.wholeGiB(snapshot.memoryTotalBytes)) GB",
-                    fraction: Double(snapshot.memoryUsedBytes) / Double(snapshot.memoryTotalBytes),
-                    color: Color(nsColor: .systemPurple)
-                )
-                UsageBarRow(
-                    label: String(
+                    )) {
+                        UsageTrailing(
+                            progress: memoryFraction(used: used, ceiling: snapshot.modelMemoryCeilingBytes),
+                            label: gibPair(used, snapshot.modelMemoryCeilingBytes),
+                            barWidth: Self.barWidth,
+                            labelMinWidth: Self.valueWidth,
+                            tint: memoryColor(used: used, ceiling: snapshot.modelMemoryCeilingBytes)
+                        )
+                    }
+                }
+                if snapshot.memoryTotalBytes > 0 {
+                    Row(label: "RAM") {
+                        UsageTrailing(
+                            progress: hostFraction(snapshot.memoryUsedBytes),
+                            label: gibPair(snapshot.memoryUsedBytes, snapshot.memoryTotalBytes),
+                            barWidth: Self.barWidth,
+                            labelMinWidth: Self.valueWidth,
+                            tint: Color(nsColor: .systemPurple)
+                        )
+                    }
+                    Row(label: String(
                         localized: "floating_panel.wired",
                         defaultValue: "Wired",
                         comment: "Row for wired (mostly GPU-backed) memory"
-                    ),
-                    value: "\(SystemMetricsPoller.formatBytesAsGiB(snapshot.memoryWiredBytes)) GB",
-                    fraction: Double(snapshot.memoryWiredBytes) / Double(snapshot.memoryTotalBytes),
-                    color: Color(nsColor: .systemBlue)
-                )
-            }
-            if let gpuBytes = snapshot.gpuMemoryInUseBytes {
-                StatsValueRow(
-                    label: "GPU memory",
-                    value: SystemStatsSampler.formatBytes(gpuBytes)
-                )
+                    )) {
+                        UsageTrailing(
+                            progress: hostFraction(snapshot.memoryWiredBytes),
+                            label: gib(snapshot.memoryWiredBytes),
+                            barWidth: Self.barWidth,
+                            labelMinWidth: Self.valueWidth,
+                            tint: Color(nsColor: .systemBlue)
+                        )
+                    }
+                }
+                if let gpuBytes = snapshot.gpuMemoryInUseBytes {
+                    // "In use system memory" from the IOAccelerator registry — a different
+                    // accounting path than kernel wired, which is why it can read higher
+                    // than the row above. Same denominator upstream's GPU panel uses:
+                    // total RAM, because it *is* system memory.
+                    Row(label: String(
+                        localized: "menubar.system.gpu_memory",
+                        defaultValue: "GPU memory",
+                        comment: "GPU panel row label for accelerator in-use memory"
+                    ), isLast: true) {
+                        UsageTrailing(
+                            progress: hostFraction(gpuBytes),
+                            label: gib(gpuBytes),
+                            barWidth: Self.barWidth,
+                            labelMinWidth: Self.valueWidth,
+                            tint: Color(nsColor: .systemTeal)
+                        )
+                    }
+                }
             }
         }
     }
 
     private var hostSection: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             StatsPanelHeader(
                 title: String(
                     localized: "floating_panel.host",
@@ -381,51 +423,70 @@ struct FloatingStatsPanelView: View {
                 ),
                 alignment: .leading
             )
-            if let gpu = snapshot.gpuUsage {
-                UsageBarRow(
-                    label: "GPU",
-                    value: StatsFormat.percent(gpu),
-                    fraction: gpu,
-                    color: Color(nsColor: .systemGreen)
-                )
-            }
-            StatsValueRow(
-                label: String(
+            ListGroup {
+                if let gpu = snapshot.gpuUsage {
+                    Row(label: "GPU") {
+                        UsageTrailing(
+                            progress: gpu,
+                            label: StatsFormat.percent(gpu),
+                            barWidth: Self.barWidth,
+                            labelMinWidth: Self.valueWidth,
+                            tint: Color(nsColor: .systemGreen)
+                        )
+                    }
+                }
+                Row(label: String(
                     localized: "floating_panel.thermal",
                     defaultValue: "Thermal",
                     comment: "Floating panel row label for thermal state"
-                ),
-                value: SystemMetricsPoller.label(
-                    for: SystemMetricsPoller.severity(for: snapshot.thermalState)
-                )
-            )
-            StatsValueRow(
-                label: String(
+                )) {
+                    SeverityLabel(severity: SystemMetricsPoller.severity(for: snapshot.thermalState))
+                }
+                Row(label: String(
                     localized: "floating_panel.server_uptime",
                     defaultValue: "Server up",
                     comment: "Floating panel row label for how long the server process has been up"
-                ),
-                value: snapshot.serverUptimeSeconds.map { SystemStatsSampler.formatUptime($0) } ?? "–"
-            )
-            if !snapshot.loadAverages.isEmpty {
-                StatsValueRow(
-                    label: String(
+                )) {
+                    UsageValueText(
+                        snapshot.serverUptimeSeconds.map { SystemStatsSampler.formatUptime($0) } ?? "–",
+                        minWidth: Self.valueWidth
+                    )
+                }
+                if !snapshot.loadAverages.isEmpty {
+                    Row(label: String(
                         localized: "floating_panel.load",
                         defaultValue: "Load",
                         comment: "Floating panel row label for load averages"
-                    ),
-                    value: SystemStatsSampler.formatLoadAverages(snapshot.loadAverages)
-                )
+                    ), isLast: true) {
+                        UsageValueText(
+                            SystemStatsSampler.formatLoadAverages(snapshot.loadAverages),
+                            minWidth: Self.valueWidth
+                        )
+                    }
+                }
             }
         }
     }
 
     // MARK: Memory math
 
-    private func memoryValueText(used: UInt64, ceiling: UInt64?) -> String {
-        let usedText = SystemMetricsPoller.formatBytesAsGiB(used)
-        guard let ceiling else { return "\(usedText) GB" }
-        return "\(usedText) / \(StatsFormat.wholeGiB(ceiling)) GB"
+    /// One unit, one precision for the whole column. Upstream's Status screen mixes
+    /// `formatBytesAsGB` (decimal) on the GPU row with `formatBytesAsGiB` on the RAM row
+    /// while labelling both "GB" — which is how the same 98 638 236 072 bytes read
+    /// "98.64 GB" in one place and "91.86 GB" in another. Inside this panel everything is
+    /// binary with one decimal, so the column can be scanned top to bottom.
+    private func gib(_ bytes: UInt64) -> String {
+        "\(SystemMetricsPoller.formatBytesAsGiB(bytes)) GB"
+    }
+
+    private func gibPair(_ used: UInt64, _ total: UInt64?) -> String {
+        guard let total, total > 0 else { return gib(used) }
+        return "\(SystemMetricsPoller.formatBytesAsGiB(used)) / \(SystemMetricsPoller.formatBytesAsGiB(total)) GB"
+    }
+
+    private func hostFraction(_ bytes: UInt64) -> Double {
+        guard snapshot.memoryTotalBytes > 0 else { return 0 }
+        return min(1, Double(bytes) / Double(snapshot.memoryTotalBytes))
     }
 
     private func memoryFraction(used: UInt64, ceiling: UInt64?) -> Double {
